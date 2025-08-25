@@ -1,0 +1,117 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+// Looking for ways to speed up your queries, or scale easily with your serverless or edge functions?
+// Try Prisma Accelerate: https://pris.ly/cli/accelerate-init
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum UserStatus {
+  ONLINE
+  OFFLINE
+  AWAY
+}
+
+enum ChatType {
+  ONE_TO_ONE
+  GROUP
+  PERSONAL
+  CHANNEL
+}
+
+enum ParticipantRole {
+  ADMIN
+  MEMBER
+}
+
+enum MessageType {
+  TEXT
+  IMAGE
+  VIDEO
+  FILE
+  SYSTEM
+}
+
+enum NotificationType {
+  MESSAGE
+  MENTION
+  GROUP_INVITE
+}
+
+model User {
+  id              String         @id @default(uuid()) @db.Uuid
+  username        String         @unique
+  email           String         @unique
+  password        String
+  profilePicture  String?
+  status          UserStatus     @default(OFFLINE)
+  lastSeen        DateTime?
+  createdAt       DateTime       @default(now())
+  updatedAt       DateTime       @updatedAt
+  chats           Chat[]         @relation("CreatedChats")
+  participants    ChatParticipant[]
+  messages        Message[]      @relation("SentMessages")
+  notifications   Notification[]
+}
+
+model Chat {
+  id           String             @id @default(uuid()) @db.Uuid
+  type         ChatType
+  name         String?
+  description  String?
+  createdById  String?            @db.Uuid
+  createdBy    User?              @relation("CreatedChats", fields: [createdById], references: [id])
+  createdAt    DateTime           @default(now())
+  updatedAt    DateTime           @updatedAt
+  participants ChatParticipant[]
+  messages     Message[]
+  notifications Notification[]
+}
+
+model ChatParticipant {
+  id        String            @id @default(uuid()) @db.Uuid
+  userId    String            @db.Uuid
+  chatId    String            @db.Uuid
+  role      ParticipantRole   @default(MEMBER)
+  joinedAt  DateTime          @default(now())
+  user      User              @relation(fields: [userId], references: [id])
+  chat      Chat              @relation(fields: [chatId], references: [id])
+
+  @@unique([userId, chatId])
+}
+
+model Message {
+  id        String       @id @default(uuid()) @db.Uuid
+  chatId    String       @db.Uuid
+  senderId  String       @db.Uuid
+  receiverId String      @db.Uuid
+  content   String
+  type      MessageType @default(TEXT)
+  fileUrl   String?
+  isRead    Boolean      @default(false)
+  createdAt DateTime     @default(now())
+  chat      Chat         @relation(fields: [chatId], references: [id])
+  sender    User         @relation("SentMessages", fields: [senderId], references: [id])
+  notifications Notification[]
+}
+
+model Notification {
+  id               String            @id @default(uuid()) @db.Uuid
+  userId           String            @db.Uuid
+  type             NotificationType
+  content          String
+  relatedChatId    String?           @db.Uuid
+  relatedMessageId String?           @db.Uuid
+  isRead           Boolean           @default(false)
+  createdAt        DateTime          @default(now())
+  user             User              @relation(fields: [userId], references: [id])
+  relatedChat      Chat?             @relation(fields: [relatedChatId], references: [id])
+  relatedMessage   Message?          @relation(fields: [relatedMessageId], references: [id])
+}
